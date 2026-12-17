@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { calculateEconomics } from './calculateEconomics';
 import styles from './TournamentEconomics.module.scss';
 
-const formatNumber = (value) => new Intl.NumberFormat('ru-RU', {
+const formatNumber = (value) => value === null ? '—' : new Intl.NumberFormat('ru-RU', {
     maximumFractionDigits: 2,
 }).format(Number(value) || 0);
 
 const formatMoney = (value, currency = 'EUR') => 
-    `${formatNumber(value)} ${currency}`;
+    value === null ? '—' : `${formatNumber(value)} ${currency}`;
 
 const translations = {
     ru: {
@@ -14,17 +15,20 @@ const translations = {
         documentTitle: 'Экономика турнира',
         pageTitle: 'Экономика и маржа',
         parameters: 'Параметры',
-        averageBet: 'Минимальная ставка',
-        averageBetHint: 'Рекомендуется указывать средний размер ставки за последние полгода, увеличенный на 10-20%',
+        averageBet: 'Ставка за раунд, EUR',
+        averageBetHint: 'Одинаковая или средняя ставка за один раунд',
         rtp: 'RTP, %',
-        rtpHint: 'Средний RTP по играм, участвующим в турнире',
-        completionRate: 'Дистанция турнира',
-        completionRateHint: 'Процент выполнения пакета заданий',
-        financialGoals: 'Цели',
-        desiredIncome: 'Доход, EUR',
-        desiredIncomeHint: 'Ожидаемый чистый доход, из которого будет выплачен призовой фонд',
+        rtpHint: 'RTP игры или средний RTP, взвешенный по обороту',
+        calculationMode: 'Режим расчёта',
+        targetMode: 'От желаемого дохода',
+        roundsMode: 'От раундов',
+        rounds: 'Количество раундов на игрока',
+        roundsHint: 'Число спинов (раундов), которое проходит каждый игрок',
+        financialGoals: 'Доход и призы',
+        desiredIncome: 'Желаемый доход, EUR',
+        desiredIncomeHint: 'Цель после выплаты призового фонда, до операционных расходов',
         prizePool: 'Призы, EUR',
-        prizePoolHint: 'Призовой фонд (часть ожидаемого дохода)',
+        prizePoolHint: 'Общий призовой фонд, вычитается из дохода один раз',
         scenarios: 'Сценарии',
         scenario: 'Сценарий',
         participants: 'участников',
@@ -32,49 +36,54 @@ const translations = {
         spins: 'спинов',
         spinsPerPlayer: 'спинов на игрока',
         spinsTotal: 'спинов всего',
-        netIncomePerPlayer: 'Доход/игрок',
-        netIncomeAll: 'Доход всего',
+        netIncomePerPlayer: 'До призов/игрок',
         turnover: 'Оборот',
         turnoverPerPlayer: 'Оборот/игрок',
         turnoverAll: 'Оборот всего',
-        netIncome: 'Чистый доход',
-        netIncomePerPlayerFull: 'Чистый доход/игрок',
-        netIncomeAll: 'Чистый доход всего',
-        margin: 'Маржа',
+        netIncome: 'Доход после призов',
+        netIncomePerPlayerFull: 'После призов/игрок',
+        netIncomeAll: 'После призов всего',
+        grossRevenueAll: 'До призов всего',
+        incomeDifference: 'Разница с целью',
+        cannotReachTarget: 'Цель недостижима: нужны игроки, положительная ставка и RTP ниже 100%.',
+        margin: 'Преимущество (100% − RTP)',
         formula1Title: 'Расчет ожидаемого дохода',
         formula1Desc: 'Сколько зарабатываем с каждого участника',
-        formula1: 'ставка × спины × 4%',
-        formula1Hint: '4% — комиссия при RTP 96%',
+        formula1: 'ставка × раунды × (1 − RTP / 100)',
+        formula1Hint: 'Доход всего после призов = доход на игрока × игроки − призовой фонд',
         formula2Title: 'Расчет необходимого кол-ва спинов',
-        formula2Desc: 'Дистанция, которую должен пройти игрок',
-        formula2: 'ожидаемый доход ÷ (ставка × 4%)',
-        formula2Hint: 'Пример: 5 EUR ÷ (0.2 × 0.04) = 625 спинов',
+        formula2Desc: 'Число раундов на игрока для достижения цели',
+        formula2: '(цель + призы) ÷ (игроки × ставка × (1 − RTP / 100))',
+        formula2Hint: 'Округляем вверх до целого раунда. Цель — доход после призов.',
         disclaimer1: '* Параметры сценария не добавляются в конфиг турнира.',
-        disclaimer2: '** Расчет не учитывает повторные попытки, бонусные покупки и операционные расходы.',
+        disclaimer2: '** Доход по RTP — математическое ожидание, фактический результат может отличаться. Операционные расходы не учтены. Дистанция турнира в расчёте не используется.',
         print: 'Печать',
         savePdf: 'Сохранить PDF',
         fileName: 'экономика-турнира',
-        legend1: 'Доход/игрок — чистый доход с одного участника',
+        legend1: 'Доход до призов — ожидаемая разница между ставками и выигрышами',
         legend2: 'Оборот — сумма всех ставок',
-        legend3: 'Чистый доход — общий доход после выплаты призов',
-        legend4: 'Маржа — 4% от каждой ставки (при RTP 96%)',
+        legend3: 'Доход после призов — доход до призов за вычетом призового фонда',
+        legend4: 'Преимущество = 100% − введённый RTP; это не комиссия',
     },
     en: {
         documentLabel: 'Summary Document',
         documentTitle: 'Tournament Economics',
         pageTitle: 'Economics and Margin',
         parameters: 'Parameters',
-        averageBet: 'Min bet',
-        averageBetHint: 'Recommended to use average bet size for the last 6 months, increased by 10-20%',
+        averageBet: 'Bet per round, EUR',
+        averageBetHint: 'Fixed or average bet per round',
         rtp: 'RTP, %',
-        rtpHint: 'Average RTP across games participating in the tournament',
-        completionRate: 'Tournament distance',
-        completionRateHint: 'Percentage of task package completion',
-        financialGoals: 'Goals',
-        desiredIncome: 'Income, EUR',
-        desiredIncomeHint: 'Expected net income from which the prize pool will be paid',
+        rtpHint: 'Game RTP or turnover-weighted average RTP',
+        calculationMode: 'Calculation mode',
+        targetMode: 'From target income',
+        roundsMode: 'From rounds',
+        rounds: 'Rounds per player',
+        roundsHint: 'Number of spins (rounds) played by each player',
+        financialGoals: 'Income and prizes',
+        desiredIncome: 'Target income, EUR',
+        desiredIncomeHint: 'Target after prize payouts, before operating costs',
         prizePool: 'Prizes, EUR',
-        prizePoolHint: 'Prize pool (part of expected income)',
+        prizePoolHint: 'Total prize pool, deducted from income once',
         scenarios: 'Scenarios',
         scenario: 'Scenario',
         participants: 'participants',
@@ -82,32 +91,34 @@ const translations = {
         spins: 'spins',
         spinsPerPlayer: 'spins per player',
         spinsTotal: 'total spins',
-        netIncomePerPlayer: 'Income/player',
-        netIncomeAll: 'Total income',
+        netIncomePerPlayer: 'Before prizes/player',
         turnover: 'Turnover',
         turnoverPerPlayer: 'Turnover/player',
         turnoverAll: 'Total turnover',
-        netIncome: 'Net income',
-        netIncomePerPlayerFull: 'Net income/player',
-        netIncomeAll: 'Total net income',
-        margin: 'Margin',
+        netIncome: 'Income after prizes',
+        netIncomePerPlayerFull: 'After prizes/player',
+        netIncomeAll: 'After prizes total',
+        grossRevenueAll: 'Before prizes total',
+        incomeDifference: 'Difference from target',
+        cannotReachTarget: 'Target unreachable: players, a positive bet and RTP below 100% are required.',
+        margin: 'House edge (100% − RTP)',
         formula1Title: 'Expected income calculation',
         formula1Desc: 'How much we earn from each participant',
-        formula1: 'bet × spins × 4%',
-        formula1Hint: '4% is the commission at 96% RTP',
+        formula1: 'bet × rounds × (1 − RTP / 100)',
+        formula1Hint: 'Total income after prizes = income per player × players − prize pool',
         formula2Title: 'Required spins calculation',
-        formula2Desc: 'Distance the player must complete',
-        formula2: 'expected income ÷ (bet × 4%)',
-        formula2Hint: 'Example: 5 EUR ÷ (0.2 × 0.04) = 625 spins',
+        formula2Desc: 'Rounds per player needed to reach the target',
+        formula2: '(target + prizes) ÷ (players × bet × (1 − RTP / 100))',
+        formula2Hint: 'Rounded up to a whole round. Target is income after prizes.',
         disclaimer1: '* Scenario params are not added to tournament config.',
-        disclaimer2: '** Calculation excludes retries, bonus buys and operational costs.',
+        disclaimer2: '** RTP income is an expected value; actual results may differ. Operating costs are excluded. Tournament distance is not used.',
         print: 'Print',
         savePdf: 'Save PDF',
         fileName: 'tournament-economics',
-        legend1: 'Income/player — net income per participant',
+        legend1: 'Income before prizes — expected bets minus winnings',
         legend2: 'Turnover — total bets sum',
-        legend3: 'Net income — total income after prize payouts',
-        legend4: 'Margin — 4% from each bet (at 96% RTP)',
+        legend3: 'Income after prizes — income before prizes minus the prize pool',
+        legend4: 'House edge = 100% − entered RTP; it is not a commission',
     },
 };
 
@@ -143,7 +154,8 @@ function TournamentEconomics() {
     const [language, setLanguage] = useState('ru');
     const [averageBet, setAverageBet] = useState('0.2');
     const [expectedRtp, setExpectedRtp] = useState('96');
-    const [participantCompletionRate, setParticipantCompletionRate] = useState('100');
+    const [calculationMode, setCalculationMode] = useState('target');
+    const [rounds, setRounds] = useState('1000');
     const [desiredTournamentIncome, setDesiredTournamentIncome] = useState('10000');
     const [prizePool, setPrizePool] = useState('5000');
     const [marginParticipantScenarios, setMarginParticipantScenarios] = useState([
@@ -157,12 +169,6 @@ function TournamentEconomics() {
         const scenarios = [...marginParticipantScenarios];
         scenarios[index] = value;
         setMarginParticipantScenarios(scenarios);
-    };
-
-    const handleIncomeChange = (value) => {
-        setDesiredTournamentIncome(value);
-        const income = Number(value) || 0;
-        setPrizePool(value === '' ? '' : String(income * 0.5));
     };
 
     const handlePrint = () => {
@@ -214,44 +220,20 @@ function TournamentEconomics() {
         }
     };
 
-    const rtp = Math.min(100, Math.max(0, Number(expectedRtp) || 0));
-    const completionRate = Math.max(0, Number(participantCompletionRate) || 0);
-    const targetIncome = Number(desiredTournamentIncome) || 0;
-    const targetPrizePool = Number(prizePool) || 0;
-    const bet = Number(averageBet) || 0;
-    const marginRate = (100 - rtp) / 100;
-    const netIncome = Math.max(0, targetIncome - targetPrizePool);
+    const calculateScenario = (participants) => calculateEconomics({
+        mode: calculationMode,
+        rounds,
+        averageBet,
+        expectedRtp,
+        participants,
+        prizePool,
+        desiredIncome: desiredTournamentIncome,
+    });
 
-    const calculateScenario = (participantsStr) => {
-        const participants = Number(participantsStr) || 0;
-        
-        const netIncomePerPlayer = participants > 0 ? netIncome / participants : 0;
-        
-        const spinsPerPlayer = bet > 0 && marginRate > 0
-            ? netIncomePerPlayer / (bet * marginRate)
-            : 0;
-
-        const turnoverPerPlayer = spinsPerPlayer * bet * completionRate / 100;
-        const turnoverAll = turnoverPerPlayer * participants;
-        
-        const grossRevenuePerPlayer = turnoverPerPlayer * marginRate;
-        const grossRevenueAll = grossRevenuePerPlayer * participants;
-        
-        const totalSpins = spinsPerPlayer * participants;
-        
-        const marginRatio = marginRate * 100;
-
-        return {
-            participants,
-            netIncomePerPlayer,
-            spinsPerPlayer,
-            totalSpins,
-            turnoverPerPlayer,
-            turnoverAll,
-            grossRevenuePerPlayer,
-            grossRevenueAll,
-            marginRatio,
-        };
+    const updateDecimal = (setter, value, maximum = Infinity) => {
+        if (/^\d*(?:[.,]\d*)?$/.test(value) && Number(value.replace(',', '.')) <= maximum) {
+            setter(value);
+        }
     };
 
     return (
@@ -292,6 +274,21 @@ function TournamentEconomics() {
 
             <div className={styles.pages}>
                 <article className={`${styles.page} ${styles.visible}`}>
+                    <fieldset className={styles.calculationModes}>
+                        <legend>{t.calculationMode}</legend>
+                        {['target', 'rounds'].map((mode) => (
+                            <label key={mode}>
+                                <input
+                                    type="radio"
+                                    name="calculationMode"
+                                    value={mode}
+                                    checked={calculationMode === mode}
+                                    onChange={() => setCalculationMode(mode)}
+                                />
+                                {mode === 'target' ? t.targetMode : t.roundsMode}
+                            </label>
+                        ))}
+                    </fieldset>
                     <section className={styles.section}>
                         <h4 className={styles.sectionTitle}>{t.parameters}</h4>
                         <div className={styles.modelInputs}>
@@ -301,7 +298,7 @@ function TournamentEconomics() {
                                     type="text"
                                     inputMode="decimal"
                                     value={averageBet}
-                                    onChange={(e) => setAverageBet(e.target.value)}
+                                    onChange={(e) => updateDecimal(setAverageBet, e.target.value)}
                                     placeholder="0"
                                 />
                                 <small>{t.averageBetHint}</small>
@@ -310,48 +307,50 @@ function TournamentEconomics() {
                                 <span>{t.rtp}</span>
                                 <input
                                     type="text"
-                                    inputMode="numeric"
+                                    inputMode="decimal"
                                     value={expectedRtp}
-                                    onChange={(e) => setExpectedRtp(e.target.value)}
+                                    onChange={(e) => updateDecimal(setExpectedRtp, e.target.value, 100)}
                                     placeholder="0"
                                 />
                                 <small>{t.rtpHint}</small>
                             </label>
-                            <label>
-                                <span>{t.completionRate}</span>
+                            {calculationMode === 'rounds' && <label>
+                                <span>{t.rounds}</span>
                                 <input
                                     type="text"
                                     inputMode="numeric"
-                                    value={participantCompletionRate}
-                                    onChange={(e) => setParticipantCompletionRate(e.target.value)}
+                                    value={rounds}
+                                    onChange={(e) => {
+                                        if (/^\d*$/.test(e.target.value)) setRounds(e.target.value);
+                                    }}
                                     placeholder="0"
                                 />
-                                <small>{t.completionRateHint}</small>
-                            </label>
+                                <small>{t.roundsHint}</small>
+                            </label>}
                         </div>
                     </section>
 
                     <section className={styles.section}>
                         <h4 className={styles.sectionTitle}>{t.financialGoals}</h4>
                         <div className={styles.financialInputs}>
-                            <label>
+                            {calculationMode === 'target' && <label>
                                 <span>{t.desiredIncome}</span>
                                 <input
                                     type="text"
                                     inputMode="decimal"
                                     value={desiredTournamentIncome}
-                                    onChange={(e) => handleIncomeChange(e.target.value)}
+                                    onChange={(e) => updateDecimal(setDesiredTournamentIncome, e.target.value)}
                                     placeholder="0"
                                 />
                                 <small>{t.desiredIncomeHint}</small>
-                            </label>
+                            </label>}
                             <label>
                                 <span>{t.prizePool}</span>
                                 <input
                                     type="text"
                                     inputMode="decimal"
                                     value={prizePool}
-                                    onChange={(e) => setPrizePool(e.target.value)}
+                                    onChange={(e) => updateDecimal(setPrizePool, e.target.value)}
                                     placeholder="0"
                                 />
                                 <small>{t.prizePoolHint}</small>
@@ -377,7 +376,9 @@ function TournamentEconomics() {
                                         type="text"
                                         inputMode="numeric"
                                         value={participants}
-                                        onChange={(e) => updateScenario(index, e.target.value)}
+                                        onChange={(e) => {
+                                            if (/^\d*$/.test(e.target.value)) updateScenario(index, e.target.value);
+                                        }}
                                         placeholder="0"
                                         style={{
                                             borderColor: scenarioColors[index].inputBorder,
@@ -418,16 +419,19 @@ function TournamentEconomics() {
                                                 ({formatNumber(scenario.totalSpins)} {t.spinsTotal})
                                             </small>
                                         </strong>
+                                        {scenario.cannotReachTarget && (
+                                            <small className={styles.subValue}>{t.cannotReachTarget}</small>
+                                        )}
                                     </div>
                                     <dl>
                                         <div>
                                             <dt>{t.netIncomePerPlayer}</dt>
                                             <dd>
                                                 <span className={styles.mainValue}>
-                                                    {formatMoney(scenario.netIncomePerPlayer)}
+                                                    {formatMoney(scenario.grossRevenuePerPlayer)}
                                                 </span>
                                                 <span className={styles.subValue}>
-                                                    {formatMoney(scenario.grossRevenuePerPlayer)} · {t.netIncomePerPlayerFull}
+                                                    {formatMoney(scenario.grossRevenueAll)} · {t.grossRevenueAll}
                                                 </span>
                                             </dd>
                                         </div>
@@ -446,13 +450,17 @@ function TournamentEconomics() {
                                             <dt>{t.netIncome}</dt>
                                             <dd>
                                                 <span className={styles.mainValue}>
-                                                    {formatMoney(scenario.grossRevenuePerPlayer)}
+                                                    {formatMoney(scenario.netIncomeAll)}
                                                 </span>
                                                 <span className={styles.subValue}>
-                                                    {formatMoney(scenario.grossRevenueAll)} · {t.netIncomeAll}
+                                                    {formatMoney(scenario.netIncomePerPlayer)} · {t.netIncomePerPlayerFull}
                                                 </span>
                                             </dd>
                                         </div>
+                                        {calculationMode === 'target' && <div>
+                                            <dt>{t.incomeDifference}</dt>
+                                            <dd className={styles.mainValue}>{formatMoney(scenario.incomeDifference)}</dd>
+                                        </div>}
                                         <div>
                                             <dt>{t.margin}</dt>
                                             <dd>
